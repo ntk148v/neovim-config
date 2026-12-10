@@ -9,7 +9,7 @@
 -- File: plugins/configs/mason.lua
 -- Description: mason
 -- Author: Kien Nguyen-Tuan <kiennt2609@gmail.com>
-require("mason").setup({
+return {
     PATH = "prepend",
     ui = {
         icons = {
@@ -31,4 +31,4 @@ require("mason").setup({
     },
 
     max_concurrent_installers = 10,
-})
+}

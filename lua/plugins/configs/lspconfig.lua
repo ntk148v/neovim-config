@@ -9,6 +9,12 @@ local utils = require("utils")
 -- (like cmd and filetypes) into Neovim's native vim.lsp.config registry.
 require("lspconfig")
 
+-- Ensure mason/bin is on PATH without eagerly loading mason.nvim
+local mason_bin = vim.fn.stdpath("data") .. "/mason/bin"
+if vim.uv.fs_stat(mason_bin) and not vim.env.PATH:find(mason_bin, 1, true) then
+    vim.env.PATH = mason_bin .. ":" .. vim.env.PATH
+end
+
 -- Load custom server configs
 local exist, custom = pcall(require, "custom")
 local custom_servers = exist and type(custom) == "table" and custom.formatting_servers or {}
@@ -41,31 +47,67 @@ local server_configs = {
 -- Merge custom server configs
 utils.merge_tables(server_configs, custom_servers)
 
--- Get blink.cmp capabilities
-local ok_blink, blink = pcall(require, "blink.cmp")
-local capabilities = ok_blink and blink.get_lsp_capabilities() or vim.lsp.protocol.make_client_capabilities()
+-- Base LSP capabilities with blink.cmp completion support (avoids loading blink.cmp on BufReadPre)
+local capabilities = vim.tbl_deep_extend("force", vim.lsp.protocol.make_client_capabilities(), {
+    textDocument = {
+        completion = {
+            completionItem = {
+                commitCharactersSupport = false,
+                deprecatedSupport = true,
+                documentationFormat = { "markdown", "plaintext" },
+                insertReplaceSupport = true,
+                insertTextModeSupport = { valueSet = { 1 } },
+                labelDetailsSupport = true,
+                preselectSupport = false,
+                resolveSupport = {
+                    properties = { "documentation", "detail", "additionalTextEdits", "command", "data" },
+                },
+                snippetSupport = true,
+                tagSupport = { valueSet = { 1 } },
+            },
+            completionList = {
+                itemDefaults = { "commitCharacters", "editRange", "insertTextFormat", "insertTextMode", "data" },
+            },
+            contextSupport = true,
+            insertTextMode = 1,
+        },
+    },
+})
 
--- Register each server with vim.lsp.config()
+vim.lsp.config("*", { capabilities = capabilities })
+
+-- Register and enable each server with native vim.lsp (Neovim 0.11+)
+local servers_to_enable = {}
 local servers_to_ensure = {}
+local has_missing_server = false
+
 for server, config in pairs(server_configs) do
     if config then
-        local final_config = vim.tbl_deep_extend("force", {
-            capabilities = vim.deepcopy(capabilities),
-        }, config == true and {} or config)
+        if type(config) == "table" and next(config) ~= nil then
+            vim.lsp.config(server, config)
+        end
 
-        -- Use native vim.lsp.config (Neovim 0.11+)
-        vim.lsp.config(server, final_config)
+        servers_to_enable[#servers_to_enable + 1] = server
 
-        -- Track for mason installation
         if config.mason ~= false then
             servers_to_ensure[#servers_to_ensure + 1] = server
+            local resolved = vim.lsp.config[server]
+            local cmd = resolved and resolved.cmd
+            if type(cmd) == "table" and cmd[1] and vim.fn.executable(cmd[1]) == 0 then
+                has_missing_server = true
+            end
         end
     end
 end
 
--- Set up mason-lspconfig to auto-install servers
--- mason-lspconfig's automatic_enable will call vim.lsp.enable() for us
-require("mason-lspconfig").setup({
-    ensure_installed = servers_to_ensure,
-    automatic_enable = true,
-})
+vim.lsp.enable(servers_to_enable)
+
+-- Only load mason-lspconfig on BufReadPre if a configured server binary is missing
+if has_missing_server then
+    vim.schedule(function()
+        require("mason-lspconfig").setup({
+            ensure_installed = servers_to_ensure,
+            automatic_enable = true,
+        })
+    end)
+end

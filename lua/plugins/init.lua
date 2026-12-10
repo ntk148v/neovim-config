@@ -213,6 +213,7 @@ local mason = {
 
 local mason_lspconfig = {
     "mason-org/mason-lspconfig.nvim",
+    cmd = { "LspInstall", "LspUninstall" },
     dependencies = { mason },
 }
 
@@ -230,13 +231,25 @@ local none_ls = {
 local lspconfig = {
     "neovim/nvim-lspconfig",
     event = { "BufReadPre", "BufNewFile" },
-    dependencies = { mason_lspconfig },
     config = function()
         require("plugins.configs.lspconfig")
     end,
 }
 
 -- ─── Completion ──────────────────────────────────────────────────────────
+local autopairs = {
+    "windwp/nvim-autopairs",
+    event = "InsertEnter",
+    opts = {
+        check_ts = true,
+        ts_config = { lua = { "string" }, javascript = { "template_string" }, java = false },
+        enable_check_bracket_line = false,
+        ignored_next_char = "[%w%.]",
+        fast_wrap = {},
+        disable_filetype = { "MiniPick", "vim", "minifiles" },
+    },
+}
+
 local cmp = {
     "saghen/blink.cmp",
     version = "1.*",
@@ -251,18 +264,6 @@ local cmp = {
                 require("luasnip").config.set_config(opts)
                 require("plugins.configs.luasnip")
             end,
-        },
-        {
-            "windwp/nvim-autopairs",
-            event = "InsertEnter",
-            opts = {
-                check_ts = true,
-                ts_config = { lua = { "string" }, javascript = { "template_string" }, java = false },
-                enable_check_bracket_line = false,
-                ignored_next_char = "[%w%.]",
-                fast_wrap = {},
-                disable_filetype = { "MiniPick", "vim", "minifiles" },
-            },
         },
     },
     opts = function()
@@ -291,6 +292,7 @@ return {
     mason_lspconfig,
     none_ls,
     lspconfig,
+    autopairs,
     cmp,
     -- Custom plugins (if any)
     unpack(custom_plugins),
